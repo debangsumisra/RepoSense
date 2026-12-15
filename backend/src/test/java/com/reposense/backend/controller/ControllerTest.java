@@ -1,0 +1,124 @@
+package com.reposense.backend.controller;
+
+import com.reposense.backend.exception.GitHubApiException;
+import com.reposense.backend.exception.GitHubRateLimitException;
+import com.reposense.backend.service.GitHubService;
+import com.reposense.backend.service.RepositoryService;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.util.List;
+
+import static com.reposense.backend.TestData.NOW;
+import static com.reposense.backend.TestData.entity;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@WebMvcTest(controllers = {RepositoryController.class, GitHubController.class})
+class ControllerTest {
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @MockitoBean
+    private RepositoryService repositoryService;
+
+    @MockitoBean
+    private GitHubService gitHubService;
+
+    @Test
+    void searchReturnsRepositories() throws Exception {
+        when(repositoryService.searchRepositories("react"))
+                .thenReturn(List.of(entity(1L, "facebook", "react", NOW)));
+
+        mockMvc.perform(get("/api/repositories/search").param("keyword", "react"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].repoName").value("react"))
+                .andExpect(jsonPath("$[0].owner").value("facebook"));
+    }
+
+    @Test
+    void blankOrMissingKeywordIsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/repositories/search").param("keyword", "   "))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/repositories/search"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/github/search").param("query", ""))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/repositories/search").param("keyword", "x".repeat(257)))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(repositoryService, gitHubService);
+    }
+
+    @Test
+    void pageSizeIsLimited() throws Exception {
+        mockMvc.perform(get("/api/repositories").param("size", "500"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/repositories").param("page", "-1"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void pagesUseStableJsonShape() throws Exception {
+        when(repositoryService.getRepositories(0, 10)).thenReturn(
+                new PageImpl<>(List.of(entity(1L, "a", "b", NOW)), PageRequest.of(0, 10), 1));
+
+        mockMvc.perform(get("/api/repositories"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].repoName").value("b"))
+                .andExpect(jsonPath("$.page.totalElements").value(1));
+    }
+
+    @Test
+    void rateLimitIsServiceUnavailableWithRetryAfter() throws Exception {
+        when(repositoryService.searchRepositories(anyString()))
+                .thenThrow(new GitHubRateLimitException(42L));
+
+        mockMvc.perform(get("/api/repositories/search").param("keyword", "react"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "42"))
+                .andExpect(jsonPath("$.detail").exists());
+    }
+
+    @Test
+    void gitHubFailureIsBadGateway() throws Exception {
+        when(gitHubService.fetchAndSave(anyString())).thenThrow(new GitHubApiException("boom"));
+
+        mockMvc.perform(get("/api/github/search").param("query", "react"))
+                .andExpect(status().isBadGateway());
+    }
+
+    @Test
+    void creatingRepositoriesIsNotAllowed() throws Exception {
+        mockMvc.perform(post("/api/repositories").contentType("application/json").content("{}"))
+                .andExpect(status().isMethodNotAllowed());
+    }
+
+    @Test
+    void corsAllowsConfiguredOriginOnly() throws Exception {
+        mockMvc.perform(options("/api/repositories/search")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+
+        mockMvc.perform(options("/api/repositories/search")
+                        .header(HttpHeaders.ORIGIN, "https://evil.example")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
+    }
+}

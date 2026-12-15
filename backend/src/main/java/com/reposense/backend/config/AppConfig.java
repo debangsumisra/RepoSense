@@ -2,13 +2,15 @@ package com.reposense.backend.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.client.RestTemplate;
+
+import java.time.Clock;
 
 @Configuration
 public class AppConfig {
 
+    /** Injected wherever "now" is needed, so tests can control time. */
     @Bean
-    public RestTemplate restTemplate() {
-        return new RestTemplate();
+    public Clock clock() {
+        return Clock.systemUTC();
     }
 }
