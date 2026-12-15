@@ -4,6 +4,7 @@ import com.reposense.backend.client.GitHubClient;
 import com.reposense.backend.model.RepositoryEntity;
 import com.reposense.backend.repository.RepositoryRepo;
 import com.reposense.backend.service.RepositoryService;
+import com.reposense.backend.service.SearchSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -63,13 +64,15 @@ class RepositoryIntegrationTest {
                 item("acme", "fast-parser", 500),
                 item("acme", "json-parser", 50)));
 
-        List<RepositoryEntity> first = repositoryService.searchRepositories("parser");
+        List<RepositoryEntity> first = repositoryService.searchRepositories("parser").repositories();
         assertThat(first).extracting(RepositoryEntity::getRepoName)
                 .containsExactlyInAnyOrder("fast-parser", "json-parser");
         assertThat(repositoryRepo.count()).isEqualTo(2);
 
+        assertThat(repositoryService.searchRepositories("parser").source()).isEqualTo(SearchSource.CACHE);
+
         cacheManager.getCache("repoSearch").clear();
-        repositoryService.searchRepositories("parser");
+        assertThat(repositoryService.searchRepositories("parser").source()).isEqualTo(SearchSource.DATABASE);
 
         verify(gitHubClient, times(1)).searchRepositories(anyString());
     }

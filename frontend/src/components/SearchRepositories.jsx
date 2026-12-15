@@ -10,6 +10,18 @@ function errorMessage(error) {
     return "Something went wrong while searching. Please try again.";
 }
 
+// Reads the backend's Server-Timing header, e.g. search;desc="cache";dur=0.412
+function parseServerTiming(header) {
+    const match = /desc="?([\w-]+)"?;dur=([\d.]+)/.exec(header ?? "");
+    return match ? { source: match[1], ms: Number(match[2]) } : null;
+}
+
+function formatMs(ms) {
+    return ms < 1 ? `${ms.toFixed(2)} ms` : `${Math.round(ms)} ms`;
+}
+
+const SOURCE_LABELS = { cache: "cache", database: "database", github: "GitHub" };
+
 function SearchRepositories() {
 
     const [query, setQuery] = useState("");
@@ -17,6 +29,7 @@ function SearchRepositories() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [searched, setSearched] = useState(false);
+    const [timing, setTiming] = useState(null);
 
     const searchRepositories = async (event) => {
         event.preventDefault();
@@ -25,6 +38,7 @@ function SearchRepositories() {
 
         setLoading(true);
         setError("");
+        setTiming(null);
 
         try {
             // Cache-first endpoint: memory cache -> Postgres full-text search -> GitHub.
@@ -32,6 +46,7 @@ function SearchRepositories() {
                 params: { keyword },
             });
             setRepositories(response.data);
+            setTiming(parseServerTiming(response.headers["server-timing"]));
         } catch (err) {
             console.error(err);
             setRepositories([]);
@@ -63,6 +78,12 @@ function SearchRepositories() {
             </form>
 
             {error && <p role="alert" style={{ color: "crimson" }}>{error}</p>}
+
+            {timing && !loading && (
+                <p style={{ color: "gray", fontSize: "0.9em" }}>
+                    {repositories.length} results · served from {SOURCE_LABELS[timing.source] ?? timing.source} in {formatMs(timing.ms)}
+                </p>
+            )}
 
             {searched && !loading && !error && repositories.length === 0 && (
                 <p>No repositories found.</p>

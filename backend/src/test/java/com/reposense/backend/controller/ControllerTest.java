@@ -4,6 +4,8 @@ import com.reposense.backend.exception.GitHubApiException;
 import com.reposense.backend.exception.GitHubRateLimitException;
 import com.reposense.backend.service.GitHubService;
 import com.reposense.backend.service.RepositoryService;
+import com.reposense.backend.service.SearchResult;
+import com.reposense.backend.service.SearchSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -41,13 +43,25 @@ class ControllerTest {
 
     @Test
     void searchReturnsRepositories() throws Exception {
-        when(repositoryService.searchRepositories("react"))
-                .thenReturn(List.of(entity(1L, "facebook", "react", NOW)));
+        when(repositoryService.searchRepositories("react")).thenReturn(new SearchResult(
+                List.of(entity(1L, "facebook", "react", NOW)), SearchSource.DATABASE, 12_345_678));
 
         mockMvc.perform(get("/api/repositories/search").param("keyword", "react"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].repoName").value("react"))
-                .andExpect(jsonPath("$[0].owner").value("facebook"));
+                .andExpect(jsonPath("$[0].owner").value("facebook"))
+                .andExpect(header().string("Server-Timing", "search;desc=\"database\";dur=12.346"))
+                .andExpect(header().string("X-Cache", "MISS"));
+    }
+
+    @Test
+    void cacheHitIsReportedInHeaders() throws Exception {
+        when(repositoryService.searchRepositories("react")).thenReturn(
+                new SearchResult(List.of(), SearchSource.CACHE, 420_000));
+
+        mockMvc.perform(get("/api/repositories/search").param("keyword", "react"))
+                .andExpect(header().string("Server-Timing", "search;desc=\"cache\";dur=0.420"))
+                .andExpect(header().string("X-Cache", "HIT"));
     }
 
     @Test
@@ -110,6 +124,9 @@ class ControllerTest {
 
     @Test
     void corsAllowsConfiguredOriginOnly() throws Exception {
+        when(repositoryService.searchRepositories("react")).thenReturn(
+                new SearchResult(List.of(), SearchSource.CACHE, 1_000));
+
         mockMvc.perform(options("/api/repositories/search")
                         .header(HttpHeaders.ORIGIN, "http://localhost:5173")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
@@ -128,6 +145,14 @@ class ControllerTest {
                         .header(HttpHeaders.ORIGIN, "https://reposense-frontend-abc-someone-else.vercel.app")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
                 .andExpect(status().isForbidden());
+
+        // The browser may only read the timing headers if they are exposed.
+        mockMvc.perform(get("/api/repositories/search").param("keyword", "react")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:5173"))
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS,
+                        org.hamcrest.Matchers.allOf(
+                                org.hamcrest.Matchers.containsString("Server-Timing"),
+                                org.hamcrest.Matchers.containsString("X-Cache"))));
 
         mockMvc.perform(options("/api/repositories/search")
                         .header(HttpHeaders.ORIGIN, "https://evil.example")
