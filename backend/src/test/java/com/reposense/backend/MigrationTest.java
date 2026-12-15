@@ -40,7 +40,7 @@ class MigrationTest {
             statement.execute("INSERT INTO repositories (owner, repo_name) VALUES ('a', 'one'), ('a', 'two')");
             statement.execute("INSERT INTO repositories (id, owner, repo_name) VALUES (137, 'a', 'three')");
 
-            Flyway.configure().dataSource(dataSource).load().migrate();
+            Flyway.configure().dataSource(dataSource).target("4").load().migrate();
 
             try (ResultSet next = statement.executeQuery("SELECT nextval('repositories_seq')")) {
                 next.next();
@@ -56,6 +56,39 @@ class MigrationTest {
                             + "WHERE table_name = 'repositories' AND column_name = 'id'")) {
                 identity.next();
                 assertThat(identity.getString(1)).isEqualTo("NO");
+            }
+        }
+    }
+
+    @Test
+    void legacyScoresAreRecomputedOnTheNewScale() throws SQLException {
+        PGSimpleDataSource dataSource = new PGSimpleDataSource();
+        dataSource.setUrl(postgres.getJdbcUrl());
+        dataSource.setUser(postgres.getUsername());
+        dataSource.setPassword(postgres.getPassword());
+        dataSource.setCurrentSchema("rescore");
+
+        Flyway flyway4 = Flyway.configure().dataSource(dataSource).schemas("rescore").target("4").load();
+        flyway4.migrate();
+
+        try (Connection connection = dataSource.getConnection();
+             Statement statement = connection.createStatement()) {
+
+            // Old formula: stars * 0.7 (+1000 for Java); never synced since the new columns.
+            statement.execute("INSERT INTO repositories (id, owner, repo_name, stars, language, score) "
+                    + "VALUES (1, 'a', 'old', 99999, 'Java', 70999.3)");
+            // Already on the new scale: must not change.
+            statement.execute("INSERT INTO repositories (id, owner, repo_name, stars, forks, score, last_synced_at) "
+                    + "VALUES (2, 'a', 'new', 9, 9, 42.5, now())");
+
+            Flyway.configure().dataSource(dataSource).schemas("rescore").load().migrate();
+
+            try (ResultSet rows = statement.executeQuery("SELECT id, score FROM repositories ORDER BY id")) {
+                rows.next();
+                double expected = com.reposense.backend.service.ScoreCalculator.calculate(99999, 0, null, java.time.Instant.now());
+                assertThat(rows.getDouble("score")).isEqualTo(expected).isEqualTo(50.0);
+                rows.next();
+                assertThat(rows.getDouble("score")).isEqualTo(42.5);
             }
         }
     }
