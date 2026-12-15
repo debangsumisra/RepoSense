@@ -21,7 +21,8 @@ public class WebConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/api/**")
-                .allowedOrigins(allowedOrigins)
+                // Patterns, so Vercel's per-deployment URLs can be matched with "*".
+                .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET")
                 .maxAge(3600);
     }

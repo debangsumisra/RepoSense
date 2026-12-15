@@ -56,7 +56,7 @@ npm run dev
 | Variable | Default | Purpose |
 |---|---|---|
 | `GITHUB_TOKEN` | – | GitHub token; without it search is limited to ~10 requests/min |
-| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:5174` | Frontend origins allowed to call the API |
+| `CORS_ALLOWED_ORIGINS` | localhost:5173/5174 and the Vercel frontend | Frontend origins allowed to call the API (`*` wildcards allowed) |
 | `SHOW_SQL` | `false` | Log SQL statements |
 | `VITE_API_URL` (frontend) | deployed backend | Backend base URL |
 
