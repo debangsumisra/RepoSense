@@ -21,8 +21,10 @@ import java.time.Instant;
 @Builder
 public class RepositoryEntity implements Serializable {
 
+    /** From a sequence in blocks of 50, so inserts can be batched (see V4 migration). */
     @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @GeneratedValue(strategy = GenerationType.SEQUENCE, generator = "repositories_seq")
+    @SequenceGenerator(name = "repositories_seq", sequenceName = "repositories_seq", allocationSize = 50)
     private Long id;
 
     private String repoName;
