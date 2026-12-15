@@ -140,6 +140,19 @@ class ControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, vercelDeployment));
 
+        String vercelProduction = "https://reposense-frontend-debangsumisras-projects.vercel.app";
+        mockMvc.perform(options("/api/repositories/search")
+                        .header(HttpHeaders.ORIGIN, vercelProduction)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, vercelProduction));
+
+        // An unrelated app on a similar Vercel domain must be rejected.
+        mockMvc.perform(options("/api/repositories/search")
+                        .header(HttpHeaders.ORIGIN, "https://reposense-frontend.vercel.app")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
+
         // Another team's Vercel project must not match the pattern.
         mockMvc.perform(options("/api/repositories/search")
                         .header(HttpHeaders.ORIGIN, "https://reposense-frontend-abc-someone-else.vercel.app")
