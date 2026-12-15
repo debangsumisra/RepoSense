@@ -60,6 +60,31 @@ npm run dev
 | `SHOW_SQL` | `false` | Log SQL statements |
 | `VITE_API_URL` (frontend) | deployed backend | Backend base URL |
 
+## Measuring search latency
+
+Every search response says which layer answered and how long the backend took, in the
+standard `Server-Timing` header (visible in the browser's dev tools, Network → Timing) and in
+`X-Cache: HIT|MISS`. The frontend shows it under the search box.
+
+The backend also records a Micrometer timer, `reposense.search`, tagged `source=cache|database|github`,
+with p50/p95/p99 percentiles:
+
+```bash
+curl localhost:8080/actuator/metrics/reposense.search?tag=source:cache
+curl "localhost:8080/actuator/metrics/reposense.search.percentile?tag=source:github&tag=phi:0.95"
+curl "localhost:8080/actuator/metrics/cache.gets?tag=cache:repoSearch&tag=result:hit"
+```
+
+To get comparable numbers, run the benchmark script (Node 18+, no dependencies). It searches each
+keyword once cold and then repeatedly, and prints p50/p95 per layer, the speedup and the hit rate:
+
+```bash
+node scripts/benchmark-search.mjs --url http://localhost:8080 --repeat 20 --json results.json
+```
+
+Restart the backend and run it again to measure the database layer as well: the restart empties
+the in-memory cache, but Postgres keeps the rows.
+
 ## Tests
 
 ```bash

@@ -24,6 +24,8 @@ public class WebConfig implements WebMvcConfigurer {
                 // Patterns, so Vercel's per-deployment URLs can be matched with "*".
                 .allowedOriginPatterns(allowedOrigins)
                 .allowedMethods("GET")
+                // Let the frontend read which layer answered a search and how fast.
+                .exposedHeaders("Server-Timing", "X-Cache")
                 .maxAge(3600);
     }
 }

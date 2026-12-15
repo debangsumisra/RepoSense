@@ -3,6 +3,8 @@ package com.reposense.backend.service;
 import com.reposense.backend.client.GitHubClient;
 import com.reposense.backend.config.CacheConfig;
 import com.reposense.backend.repository.RepositoryRepo;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +50,11 @@ class RepositoryServiceCachingTest {
         Clock clock() {
             return Clock.fixed(NOW, ZoneOffset.UTC);
         }
+
+        @Bean
+        MeterRegistry meterRegistry() {
+            return new SimpleMeterRegistry();
+        }
     }
 
     @MockitoBean
@@ -82,9 +89,9 @@ class RepositoryServiceCachingTest {
         when(repositoryRepo.searchRepositories(anyString(), anyInt())).thenReturn(
                 LongStream.range(0, 5).mapToObj(i -> entity(i, "o", "r" + i, NOW)).toList());
 
-        repositoryService.searchRepositories("React");
-        repositoryService.searchRepositories("react");
-        repositoryService.searchRepositories("  REACT ");
+        assertThat(repositoryService.searchRepositories("React").source()).isEqualTo(SearchSource.DATABASE);
+        assertThat(repositoryService.searchRepositories("react").source()).isEqualTo(SearchSource.CACHE);
+        assertThat(repositoryService.searchRepositories("  REACT ").source()).isEqualTo(SearchSource.CACHE);
 
         verify(repositoryRepo, times(1)).searchRepositories("React", 30);
         verify(repositoryRepo, times(1)).searchRepositories(anyString(), anyInt());
@@ -112,7 +119,7 @@ class RepositoryServiceCachingTest {
         } catch (IllegalStateException expected) {
             // first call fails
         }
-        assertThat(repositoryService.searchRepositories("react")).hasSize(5);
+        assertThat(repositoryService.searchRepositories("react").repositories()).hasSize(5);
     }
 
     @Test
