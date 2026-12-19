@@ -14,4 +14,5 @@ public class CacheConfig {
     public static final String REPO_SEARCH = "repoSearch";
     public static final String TOP_REPOSITORIES = "topRepositories";
     public static final String RANKED_REPOSITORIES = "rankedRepositories";
+    public static final String ASSISTANT_ANSWERS = "assistantAnswers";
 }

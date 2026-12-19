@@ -1,5 +1,6 @@
 import SearchRepositories from "./components/SearchRepositories";
 import ThemeToggle from "./components/ThemeToggle";
+import AskAssistant from "./components/AskAssistant";
 
 function App() {
 
@@ -32,6 +33,7 @@ function App() {
 
             <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 sm:px-6">
                 <SearchRepositories />
+                <AskAssistant />
             </main>
 
             <footer className="border-t border-zinc-200 py-6 text-center text-xs text-zinc-500 dark:border-zinc-800 dark:text-zinc-500">

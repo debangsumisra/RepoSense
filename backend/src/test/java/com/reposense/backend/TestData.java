@@ -10,6 +10,11 @@ public final class TestData {
 
     public static final Instant NOW = Instant.parse("2026-01-01T00:00:00Z");
 
+    /** Postgres 16 with the pgvector extension, which the V6 migration needs. */
+    public static final org.testcontainers.utility.DockerImageName POSTGRES_IMAGE =
+            org.testcontainers.utility.DockerImageName.parse("pgvector/pgvector:pg16")
+                    .asCompatibleSubstituteFor("postgres");
+
     private TestData() {
     }
 

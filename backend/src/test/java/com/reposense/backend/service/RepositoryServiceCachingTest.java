@@ -81,7 +81,8 @@ class RepositoryServiceCachingTest {
     void usesCaffeine() {
         assertThat(cacheManager).isInstanceOf(CaffeineCacheManager.class);
         assertThat(cacheManager.getCacheNames()).containsExactlyInAnyOrder(
-                CacheConfig.REPO_SEARCH, CacheConfig.TOP_REPOSITORIES, CacheConfig.RANKED_REPOSITORIES);
+                CacheConfig.REPO_SEARCH, CacheConfig.TOP_REPOSITORIES, CacheConfig.RANKED_REPOSITORIES,
+                CacheConfig.ASSISTANT_ANSWERS);
     }
 
     @Test
