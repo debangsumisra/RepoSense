@@ -17,6 +17,7 @@ import org.springframework.web.client.RestClientException;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.List;
+import java.util.Optional;
 
 /** Thin HTTP client for the GitHub REST API. */
 @Slf4j
@@ -77,6 +78,48 @@ public class GitHubClient {
 
         } catch (RestClientException e) {
             throw new GitHubApiException("GitHub request failed", e);
+        }
+    }
+
+    /**
+     * The repository's README as raw markdown, or empty if it has none. Uses the
+     * {@code raw} media type, so GitHub returns the file itself instead of base64 JSON.
+     */
+    public Optional<String> fetchReadme(String owner, String repo) {
+        try {
+            String readme = restClient.get()
+                    .uri("/repos/{owner}/{repo}/readme", owner, repo)
+                    .accept(RAW)
+                    .retrieve()
+                    .onStatus(HttpStatus.NOT_FOUND::equals, (request, res) -> {
+                        throw new ReadmeNotFound();
+                    })
+                    .onStatus(HttpStatus.FORBIDDEN::equals, (request, res) -> {
+                        throwIfRateLimited(res.getHeaders());
+                        throw new GitHubApiException("GitHub refused the README request (403)");
+                    })
+                    .onStatus(HttpStatus.TOO_MANY_REQUESTS::equals, (request, res) -> {
+                        throwIfRateLimited(res.getHeaders());
+                        throw new GitHubRateLimitException(null);
+                    })
+                    .onStatus(status -> status.isError(), (request, res) -> {
+                        throw new GitHubApiException("GitHub responded with " + res.getStatusCode());
+                    })
+                    .body(String.class);
+            return Optional.ofNullable(readme).filter(StringUtils::hasText);
+        } catch (ReadmeNotFound e) {
+            return Optional.empty();
+        } catch (RestClientException e) {
+            throw new GitHubApiException("GitHub README request failed", e);
+        }
+    }
+
+    private static final MediaType RAW = MediaType.parseMediaType("application/vnd.github.raw+json");
+
+    /** Internal signal for a 404, turned into {@link Optional#empty()}. */
+    private static final class ReadmeNotFound extends RuntimeException {
+        ReadmeNotFound() {
+            super(null, null, false, false);
         }
     }
 

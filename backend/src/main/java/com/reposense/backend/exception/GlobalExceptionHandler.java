@@ -1,5 +1,8 @@
 package com.reposense.backend.exception;
 
+import com.reposense.backend.assistant.AssistantException;
+import com.reposense.backend.assistant.AssistantNotConfiguredException;
+import com.reposense.backend.assistant.AssistantRateLimitException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
@@ -34,6 +37,25 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ProblemDetail handleGitHubError(GitHubApiException ex) {
         log.warn("GitHub API error: {}", ex.getMessage());
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Could not fetch data from GitHub.");
+    }
+
+    @ExceptionHandler(AssistantNotConfiguredException.class)
+    public ProblemDetail handleAssistantOff(AssistantNotConfiguredException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, "The assistant is not enabled on this server.");
+    }
+
+    @ExceptionHandler(AssistantRateLimitException.class)
+    public ResponseEntity<ProblemDetail> handleAssistantRateLimit(AssistantRateLimitException ex) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(ex.getRetryAfterSeconds()))
+                .body(ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS,
+                        "The assistant is busy. Please try again in a minute."));
+    }
+
+    @ExceptionHandler(AssistantException.class)
+    public ProblemDetail handleAssistantError(AssistantException ex) {
+        log.warn("Assistant error: {}", ex.getMessage());
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "The assistant could not answer right now.");
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)

@@ -45,7 +45,7 @@ class RepositoryIntegrationTest {
 
     @Container
     @ServiceConnection
-    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine");
+    static PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>(TestData.POSTGRES_IMAGE);
 
     @MockitoBean
     private GitHubClient gitHubClient;

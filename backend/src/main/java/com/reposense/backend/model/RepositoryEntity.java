@@ -48,4 +48,12 @@ public class RepositoryEntity implements Serializable {
     private Double score;
 
     private Instant lastSyncedAt;
+
+    /**
+     * When the README was last embedded for the assistant; null if never (see V6 migration).
+     * Written only by ReadmeChunkStore, so a GitHub refresh saving a stale copy of this
+     * entity can never overwrite it.
+     */
+    @Column(insertable = false, updatable = false)
+    private Instant readmeIndexedAt;
 }

@@ -159,4 +159,53 @@ class GitHubClientTest {
         assertThatThrownBy(() -> client.searchRepositories("x"))
                 .isInstanceOf(GitHubApiException.class);
     }
+
+    private static final String README = "https://api.github.com/repos/acme/tool/readme";
+
+    @Test
+    void fetchesRawReadme() {
+        GitHubClient client = client("");
+        server.expect(requestTo(README))
+                .andExpect(header(HttpHeaders.ACCEPT, "application/vnd.github.raw+json"))
+                .andRespond(withSuccess("# Tool\n\nParses things.", MediaType.TEXT_PLAIN));
+
+        assertThat(client.fetchReadme("acme", "tool")).contains("# Tool\n\nParses things.");
+        server.verify();
+    }
+
+    @Test
+    void missingOrEmptyReadmeIsEmpty() {
+        GitHubClient client = client("");
+        server.expect(requestTo(README)).andRespond(withStatus(HttpStatus.NOT_FOUND));
+        server.expect(requestTo(README)).andRespond(withSuccess("  \n", MediaType.TEXT_PLAIN));
+
+        assertThat(client.fetchReadme("acme", "tool")).isEmpty();
+        assertThat(client.fetchReadme("acme", "tool")).isEmpty();
+        server.verify();
+    }
+
+    @Test
+    void readmeRequestEncodesPathSegments() {
+        GitHubClient client = client("");
+        server.expect(requestTo("https://api.github.com/repos/a%20b/c%2Fd/readme"))
+                .andRespond(withSuccess("x", MediaType.TEXT_PLAIN));
+
+        assertThat(client.fetchReadme("a b", "c/d")).contains("x");
+        server.verify();
+    }
+
+    @Test
+    void readmeRateLimitAndServerErrorsAreReported() {
+        GitHubClient client = client("");
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.RETRY_AFTER, "7");
+        server.expect(requestTo(README)).andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS).headers(headers));
+        server.expect(requestTo(README)).andRespond(withServerError());
+
+        assertThatThrownBy(() -> client.fetchReadme("acme", "tool"))
+                .isInstanceOf(GitHubRateLimitException.class)
+                .extracting("retryAfterSeconds").isEqualTo(7L);
+        assertThatThrownBy(() -> client.fetchReadme("acme", "tool"))
+                .isInstanceOf(GitHubApiException.class);
+    }
 }

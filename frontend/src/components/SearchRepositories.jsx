@@ -1,7 +1,6 @@
 import { useState } from "react";
 import axios from "axios";
-
-const API_URL = (import.meta.env.VITE_API_URL ?? "https://reposense-1.onrender.com").replace(/\/$/, "");
+import { API_URL } from "../api";
 
 const SUGGESTIONS = ["Python", "JavaScript", "TypeScript", "Rust", "Go", "Java", "React", "Machine learning"];
 

@@ -2,7 +2,7 @@
 
 Search GitHub repositories and get them ranked by popularity and activity.
 
-**Stack:** Spring Boot 3.5 (Java 21) · PostgreSQL (full-text search) · Caffeine cache · Flyway · React 19 + Vite · Docker
+**Stack:** Spring Boot 3.5 (Java 21) · PostgreSQL (full-text search, pgvector) · Caffeine cache · Flyway · Claude + Voyage AI (RAG assistant) · React 19 + Vite · Docker
 
 ## How search works
 
@@ -19,6 +19,29 @@ and decays with time since the last push.
 
 GitHub rate limits return `503` with a `Retry-After` header; other GitHub failures return `502`.
 
+## README assistant (RAG)
+
+Ask questions in plain language ("Which library should I use to parse JSON in Java?") and get
+an answer drawn from repository READMEs, with each claim cited as `[n]` and linked to the repository.
+
+1. **Indexing** (`ReadmeIndexer`, every 5 min): takes up to 10 stored repositories whose README
+   is not indexed yet or has been pushed to since, most popular first. Each README is fetched
+   from GitHub, cleaned (badges, images and HTML removed) and split by section into chunks of at
+   most 1,500 characters. The chunks are embedded with Voyage AI (`voyage-4`, 1,024 dimensions)
+   and stored in Postgres with **pgvector** (HNSW index, cosine distance). A GitHub rate limit or
+   an embeddings outage pauses the batch, and the next run retries it.
+2. **Answering** (`POST /api/assistant/ask`): the question is embedded and the 20 nearest chunks
+   are retrieved. Weak matches (cosine similarity below 0.3) are dropped, and the rest are grouped
+   into at most 5 numbered sources, one per repository. **Claude** (`claude-opus-5-5`) answers from
+   those sources only and cites them. When nothing relevant is found, the assistant says so
+   without calling Claude.
+
+Guards: README text is passed as untrusted, tagged data and the model is told to ignore
+instructions inside it. The answer is rendered as plain text. Answers are cached for 10 minutes,
+and new questions are limited to 20 per minute across all users (`429` + `Retry-After`).
+Server-side refusal fallbacks are on. Latency is recorded in the `reposense.assistant` timer,
+tagged `outcome=answered|no_match|cache`.
+
 ## API
 
 | Endpoint | Description |
@@ -28,10 +51,13 @@ GitHub rate limits return `503` with a `Retry-After` header; other GitHub failur
 | `GET /api/repositories?page=&size=` | All stored repositories by score (size ≤ 100) |
 | `GET /api/repositories/top` | Top 10 by stars (cached) |
 | `GET /api/repositories/ranked` | Top 10 by score (cached) |
+| `POST /api/assistant/ask` `{"question": "..."}` | RAG answer with cited sources (≤ 500 chars) |
+| `GET /api/assistant/status` | Whether the assistant is on, and how many chunks are indexed |
 
 ## Running locally
 
-Backend (needs a PostgreSQL database; Flyway creates the schema):
+Backend (needs PostgreSQL with the pgvector extension, e.g. Neon or the `pgvector/pgvector:pg16`
+Docker image; Flyway creates the schema):
 
 ```bash
 cd backend
@@ -39,6 +65,8 @@ export SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/reposense
 export SPRING_DATASOURCE_USERNAME=postgres
 export SPRING_DATASOURCE_PASSWORD=postgres
 export GITHUB_TOKEN=ghp_...            # optional but recommended (higher rate limit)
+export VOYAGE_API_KEY=...              # optional: both keys turn on the README assistant
+export ANTHROPIC_API_KEY=sk-ant-...
 ./mvnw spring-boot:run
 ```
 
@@ -58,6 +86,11 @@ npm run dev
 | `GITHUB_TOKEN` | – | GitHub token; without it search is limited to ~10 requests/min |
 | `CORS_ALLOWED_ORIGINS` | localhost:5173/5174 and the Vercel frontend | Frontend origins allowed to call the API (`*` wildcards allowed) |
 | `SHOW_SQL` | `false` | Log SQL statements |
+| `VOYAGE_API_KEY` | – | Voyage AI key for embeddings; the assistant is off without it |
+| `ANTHROPIC_API_KEY` | – | Claude API key for answers; the assistant is off without it |
+| `ASSISTANT_MODEL` | `claude-opus-5-5` | Claude model for answers |
+| `ASSISTANT_MAX_QUESTIONS_PER_MINUTE` | `20` | Budget guard across all users |
+| `ASSISTANT_INDEXER_ENABLED` | `true` | Background README indexing |
 | `VITE_API_URL` (frontend) | deployed backend | Backend base URL |
 
 ## Measuring search latency
@@ -89,7 +122,13 @@ the in-memory cache, but Postgres keeps the rows.
 
 ```bash
 cd backend && ./mvnw test
+cd frontend && npm test
 ```
+
+The assistant is tested without API keys or cost: the Voyage client against `MockRestServiceServer`,
+the Claude client (the real Anthropic SDK) against a local fake of the Messages API, and the whole
+pipeline (index → pgvector search → sources passed to the model) on Postgres with a deterministic
+word-hash embedding.
 
 Unit tests cover scoring, the GitHub client (with `MockRestServiceServer`), saving search results,
 the search flow, cache behavior and the HTTP layer. The integration tests run against a real

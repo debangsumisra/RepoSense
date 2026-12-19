@@ -23,7 +23,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/api/**")
                 // Patterns, so Vercel's per-deployment URLs can be matched with "*".
                 .allowedOriginPatterns(allowedOrigins)
-                .allowedMethods("GET")
+                .allowedMethods("GET", "POST")
                 // Let the frontend read which layer answered a search and how fast.
                 .exposedHeaders("Server-Timing", "X-Cache")
                 .maxAge(3600);
