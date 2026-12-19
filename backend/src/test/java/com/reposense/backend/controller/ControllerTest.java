@@ -147,6 +147,19 @@ class ControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, vercelProduction));
 
+        String vercelShortProduction = "https://reposense-frontend-phi.vercel.app";
+        mockMvc.perform(options("/api/repositories/search")
+                        .header(HttpHeaders.ORIGIN, vercelShortProduction)
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, vercelShortProduction));
+
+        // The short production name is allowed exactly, not as a prefix for other projects.
+        mockMvc.perform(options("/api/repositories/search")
+                        .header(HttpHeaders.ORIGIN, "https://reposense-frontend-phi2.vercel.app")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET"))
+                .andExpect(status().isForbidden());
+
         // An unrelated app on a similar Vercel domain must be rejected.
         mockMvc.perform(options("/api/repositories/search")
                         .header(HttpHeaders.ORIGIN, "https://reposense-frontend.vercel.app")
