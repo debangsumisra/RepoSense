@@ -1,6 +1,6 @@
 package com.reposense.backend.assistant;
 
-/** Too many questions in the current window; protects the Claude and Voyage budgets. */
+/** Too many questions in the current window; protects the model API budgets. */
 public class AssistantRateLimitException extends RuntimeException {
 
     private final long retryAfterSeconds;

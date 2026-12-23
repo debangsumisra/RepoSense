@@ -15,6 +15,14 @@ public interface EmbeddingClient {
         return embed(List.of(text), InputType.QUERY).getFirst();
     }
 
+    /**
+     * Cosine similarity below which a chunk is too weak to use as a source. Each model spreads its
+     * scores differently, so the threshold belongs to the model.
+     */
+    default double minSimilarity() {
+        return 0.3;
+    }
+
     /** False when no API key is set: the assistant is then switched off. */
     boolean isConfigured();
 }

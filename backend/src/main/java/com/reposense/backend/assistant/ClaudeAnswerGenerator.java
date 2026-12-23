@@ -11,6 +11,7 @@ import com.anthropic.models.beta.messages.MessageCreateParams;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -26,6 +27,7 @@ import java.util.stream.Collectors;
  */
 @Slf4j
 @Component
+@Conditional(AssistantProvider.Anthropic.class)
 public class ClaudeAnswerGenerator implements AnswerGenerator {
 
     static final String DECLINED = "Sorry, I can't help with that question.";
