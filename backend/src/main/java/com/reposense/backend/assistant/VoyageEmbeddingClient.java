@@ -3,6 +3,7 @@ package com.reposense.backend.assistant;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
@@ -18,6 +19,7 @@ import java.util.Locale;
 /** Embeddings from the Voyage AI API (https://docs.voyageai.com/reference/embeddings-api). */
 @Slf4j
 @Component
+@Conditional(AssistantProvider.Anthropic.class)
 public class VoyageEmbeddingClient implements EmbeddingClient {
 
     /** Keeps each request far below Voyage's per-request item and token limits. */

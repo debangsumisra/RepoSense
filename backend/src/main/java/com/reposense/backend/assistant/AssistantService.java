@@ -25,12 +25,12 @@ import java.util.regex.Pattern;
 /**
  * Retrieval-augmented answers over README chunks:
  * <ol>
- *   <li>embed the question (Voyage),</li>
+ *   <li>embed the question (Gemini, or Voyage),</li>
  *   <li>find the nearest README chunks (pgvector) and drop weak matches,</li>
  *   <li>group them into one numbered source per repository,</li>
- *   <li>have Claude answer from those sources only, citing them as [n].</li>
+ *   <li>have the model (Gemini, or Claude) answer from those sources only, citing them as [n].</li>
  * </ol>
- * When nothing relevant is found, it says so without calling Claude.
+ * When nothing relevant is found, it says so without calling the model. See {@link AssistantProvider}.
  */
 @Slf4j
 @Service
@@ -69,7 +69,8 @@ public class AssistantService {
             @Value("${reposense.assistant.retrieval.candidate-chunks:20}") int candidateChunks,
             @Value("${reposense.assistant.retrieval.max-sources:5}") int maxSources,
             @Value("${reposense.assistant.retrieval.max-chunks-per-source:3}") int maxChunksPerSource,
-            @Value("${reposense.assistant.retrieval.min-similarity:0.3}") double minSimilarity,
+            // Unset: the embedding model's own threshold (EmbeddingClient.minSimilarity()).
+            @Value("${reposense.assistant.retrieval.min-similarity:#{null}}") Double minSimilarity,
             @Value("${reposense.assistant.max-questions-per-minute:20}") int maxQuestionsPerMinute) {
 
         this.embeddingClient = embeddingClient;
@@ -82,7 +83,7 @@ public class AssistantService {
         this.candidateChunks = candidateChunks;
         this.maxSources = maxSources;
         this.maxChunksPerSource = maxChunksPerSource;
-        this.minSimilarity = minSimilarity;
+        this.minSimilarity = minSimilarity != null ? minSimilarity : embeddingClient.minSimilarity();
         this.maxQuestionsPerMinute = maxQuestionsPerMinute;
     }
 
